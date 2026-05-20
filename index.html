@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📃ASFAジョブカンチェック＆LINE送信ツール</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap');
+  :root {
+    --bg:#0a1a1a; --surface:#0f2424; --surface2:#163030; --border:#1e4040;
+    --warn:#e05c5c; --warn-bg:rgba(224,92,92,0.10);
+    --ok:#5dd6a8;   --ok-bg:rgba(93,214,168,0.10);
+    --text:#d8f0ee; --text-sub:#5a9090;
+    --accent:#4ab8b8; --teal:#2a8888;
+    --amber:#e8a73a; --amber-bg:rgba(232,167,58,0.10); --amber-border:rgba(232,167,58,0.35);
+    --mono:'DM Mono',monospace; --sans:'Noto Sans JP',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);background-image:radial-gradient(ellipse at 10% 20%,rgba(74,184,184,0.06) 0%,transparent 50%),radial-gradient(ellipse at 90% 80%,rgba(74,184,184,0.04) 0%,transparent 50%);color:var(--text);font-family:var(--sans);min-height:100vh;padding:28px 20px;max-width:900px;margin:0 auto;}
+
+  header{display:flex;align-items:center;gap:16px;margin-bottom:20px;padding-bottom:18px;border-bottom:1px solid var(--border);position:relative;}
+  header::after{content:'';position:absolute;bottom:-1px;left:0;width:80px;height:2px;background:linear-gradient(90deg,var(--accent),transparent);}
+  header h1{font-size:20px;font-weight:700;color:#fff;letter-spacing:.02em;}
+  header h1 span{color:var(--accent);}
+  header .sub{font-family:var(--mono);font-size:10px;color:var(--text-sub);letter-spacing:.12em;}
+
+  /* ── モード選択 ── */
+  .mode-select{display:flex;gap:8px;margin-bottom:20px;}
+  .mode-btn{flex:1;padding:14px 16px;background:var(--surface);border:2px solid var(--border);border-radius:10px;cursor:pointer;transition:all .2s;text-align:left;}
+  .mode-btn:hover{border-color:var(--accent);}
+  .mode-btn.active-daily{border-color:var(--accent);background:linear-gradient(135deg,rgba(74,184,184,.12),rgba(74,184,184,.04));box-shadow:0 0 16px rgba(74,184,184,.2);}
+  .mode-btn.active-monthly{border-color:var(--amber);background:linear-gradient(135deg,rgba(232,167,58,.12),rgba(232,167,58,.04));box-shadow:0 0 16px rgba(232,167,58,.2);}
+  .mode-btn-tag{display:inline-block;font-family:var(--mono);font-size:9px;letter-spacing:.1em;padding:2px 8px;border-radius:4px;margin-bottom:6px;}
+  .mode-btn-tag.daily{background:rgba(74,184,184,.2);color:var(--accent);}
+  .mode-btn-tag.monthly{background:rgba(232,167,58,.2);color:var(--amber);}
+  .mode-btn.active-monthly .mode-btn-tag.monthly{background:rgba(232,167,58,.35);}
+  .mode-btn-title{font-size:14px;font-weight:700;color:var(--text);display:block;margin-bottom:2px;}
+  .mode-btn-desc{font-size:11px;color:var(--text-sub);}
+  .mode-btn.active-daily .mode-btn-title{color:var(--accent);}
+  .mode-btn.active-monthly .mode-btn-title{color:var(--amber);}
+
+  /* モードバナー */
+  .mode-banner{display:none;padding:10px 16px;border-radius:8px;font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.06em;margin-bottom:16px;text-align:center;}
+  .mode-banner.daily{display:block;background:rgba(74,184,184,.1);border:1px solid rgba(74,184,184,.3);color:var(--accent);}
+  .mode-banner.monthly{display:block;background:var(--amber-bg);border:1px solid var(--amber-border);color:var(--amber);}
+
+  .steps{display:flex;gap:3px;margin-bottom:24px;}
+  .step{flex:1;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:6px;font-size:11px;color:var(--text-sub);font-family:var(--mono);letter-spacing:.04em;transition:all .2s;}
+  .step-num{display:block;font-size:9px;margin-bottom:2px;opacity:.6;}
+  .step.active-daily{background:linear-gradient(135deg,rgba(74,184,184,.15),rgba(74,184,184,.05));color:var(--accent);border-color:var(--accent);box-shadow:0 0 12px rgba(74,184,184,.15);}
+  .step.active-monthly{background:linear-gradient(135deg,rgba(232,167,58,.15),rgba(232,167,58,.05));color:var(--amber);border-color:var(--amber);box-shadow:0 0 12px rgba(232,167,58,.15);}
+  .step.done{color:var(--ok);border-color:rgba(93,214,168,.3);}
+
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:12px;}
+  .card-label{font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--text-sub);text-transform:uppercase;margin-bottom:10px;display:flex;align-items:center;gap:8px;}
+  .card-label .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0;}
+  .card-label .dot.amber{background:var(--amber);}
+
+  .upload-box{background:var(--surface2);border:1px dashed var(--border);border-radius:8px;padding:20px 16px;text-align:center;cursor:pointer;transition:all .25s;position:relative;min-height:90px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;}
+  .upload-box:hover,.upload-box.drag-over{border-color:var(--accent);background:rgba(74,184,184,.06);}
+  .upload-box.loaded-daily{border-style:solid;border-color:var(--accent);}
+  .upload-box.loaded-monthly{border-style:solid;border-color:var(--amber);}
+  .upload-box input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+  .upload-icon{font-size:20px;}
+  .upload-label{font-family:var(--mono);font-size:10px;color:var(--text-sub);letter-spacing:.08em;}
+  .upload-name{font-size:12px;color:var(--accent);word-break:break-all;}
+  .upload-name.monthly{color:var(--amber);}
+
+  .textarea-wrap{position:relative;}
+  textarea{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:var(--sans);font-size:13px;padding:12px 14px;resize:vertical;outline:none;line-height:1.9;transition:border-color .2s;}
+  textarea:focus{border-color:var(--accent);}
+  textarea::placeholder{color:var(--text-sub);font-size:12px;}
+  .count-badge{position:absolute;bottom:10px;right:10px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:3px 10px;font-family:var(--mono);font-size:11px;color:var(--text-sub);pointer-events:none;}
+  .count-badge.has-data-daily{color:var(--accent);border-color:var(--accent);}
+  .count-badge.has-data-monthly{color:var(--amber);border-color:var(--amber);}
+
+  .run-btn{display:block;width:100%;padding:14px;border:none;border-radius:10px;font-family:var(--sans);font-size:14px;font-weight:700;letter-spacing:.08em;cursor:pointer;transition:all .25s;margin-bottom:20px;}
+  .run-btn.daily{background:linear-gradient(135deg,#4ab8b8,#2a9090);color:#0a1a1a;box-shadow:0 4px 16px rgba(74,184,184,.25);}
+  .run-btn.daily:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(74,184,184,.35);}
+  .run-btn.monthly{background:linear-gradient(135deg,#e8a73a,#c47d10);color:#0a1a1a;box-shadow:0 4px 16px rgba(232,167,58,.25);}
+  .run-btn.monthly:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(232,167,58,.35);}
+
+  .stats-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:20px;}
+  .stat-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px;text-align:center;}
+  .stat-card.ok{border-color:rgba(93,214,168,.4);background:var(--ok-bg);}
+  .stat-card.warn{border-color:rgba(224,92,92,.4);background:var(--warn-bg);}
+  .stat-label{font-family:var(--mono);font-size:10px;color:var(--text-sub);letter-spacing:.08em;margin-bottom:6px;}
+  .stat-num{font-family:var(--mono);font-size:32px;font-weight:700;line-height:1;}
+  .stat-card .stat-num{color:var(--text);}
+  .stat-card.ok .stat-num{color:var(--ok);}
+  .stat-card.warn .stat-num{color:var(--warn);}
+  .stat-unit{font-size:12px;opacity:.6;}
+
+  .chip-wrap{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;}
+  .chip{border-radius:6px;padding:6px 12px;font-size:13px;font-weight:700;}
+  .chip.missing{background:var(--warn-bg);border:1px solid rgba(224,92,92,.5);color:var(--warn);}
+  .chip.ok{background:var(--ok-bg);border:1px solid rgba(93,214,168,.3);color:var(--ok);}
+
+  .sec-hd{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.08em;margin-bottom:8px;display:flex;align-items:center;gap:8px;}
+  .sec-hd .dot2{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+  .sec-hd.warn{color:var(--warn);}  .sec-hd.warn .dot2{background:var(--warn);}
+  .sec-hd.ok{color:var(--ok);}      .sec-hd.ok .dot2{background:var(--ok);}
+
+  .msg-box{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:0;overflow:hidden;margin-bottom:12px;}
+  .msg-box.daily{border-color:rgba(74,184,184,.25);}
+  .msg-box.monthly{border-color:var(--amber-border);}
+  .msg-header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--border);}
+  .msg-header-label{font-family:var(--mono);font-size:10px;color:var(--text-sub);letter-spacing:.1em;}
+  .msg-type-tag{font-family:var(--mono);font-size:10px;padding:2px 8px;border-radius:4px;font-weight:700;}
+  .msg-type-tag.daily{background:rgba(74,184,184,.2);color:var(--accent);}
+  .msg-type-tag.monthly{background:rgba(232,167,58,.2);color:var(--amber);}
+  .copy-btn{padding:6px 14px;background:linear-gradient(135deg,rgba(74,184,184,.2),rgba(74,184,184,.08));color:var(--accent);border:1px solid var(--teal);border-radius:6px;font-family:var(--mono);font-size:11px;cursor:pointer;transition:all .2s;}
+  .copy-btn:hover{background:rgba(74,184,184,.3);}
+  .copy-btn.monthly{background:linear-gradient(135deg,rgba(232,167,58,.2),rgba(232,167,58,.08));color:var(--amber);border-color:rgba(232,167,58,.5);}
+  .copy-btn.monthly:hover{background:rgba(232,167,58,.3);}
+  .copy-btn.copied{color:var(--ok);border-color:var(--ok);}
+  #msgOutput{width:100%;background:transparent;border:none;color:var(--text);font-family:var(--sans);font-size:13px;padding:14px 16px;resize:vertical;min-height:400px;outline:none;line-height:1.9;}
+
+  #status{font-family:var(--mono);font-size:12px;color:var(--text-sub);margin-bottom:14px;min-height:18px;}
+  #status.error{color:var(--warn);}
+  #results{display:none;}
+  #main-content{display:none;}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>📃ASFA<span>ジョブカン</span>チェック＆LINE送信ツール</h1>
+    <div class="sub">MODE SELECT → CSV UPLOAD → SHIFT PASTE → MESSAGE GENERATE</div>
+  </div>
+</header>
+
+<!-- ── モード選択 ── -->
+<div class="mode-select">
+  <button class="mode-btn" id="modeDaily" onclick="selectMode('daily')">
+    <span class="mode-btn-tag daily">DAILY</span>
+    <span class="mode-btn-title">稼働実績申請</span>
+    <span class="mode-btn-desc">毎日の稼働申請チェック（前日分）</span>
+  </button>
+  <button class="mode-btn" id="modeMonthly" onclick="selectMode('monthly')">
+    <span class="mode-btn-tag monthly">MONTHLY</span>
+    <span class="mode-btn-title">報酬申請</span>
+    <span class="mode-btn-desc">月次の報酬申請チェック（当月全体）</span>
+  </button>
+</div>
+
+<!-- ── メインコンテンツ（モード選択後に表示） ── -->
+<div id="main-content">
+
+  <div class="mode-banner" id="modeBanner"></div>
+
+  <div class="steps">
+    <div class="step" id="s1"><span class="step-num">STEP 01</span>CSV</div>
+    <div class="step" id="s2"><span class="step-num">STEP 02</span>メンバー入力</div>
+    <div class="step" id="s3"><span class="step-num">STEP 03</span>文面生成</div>
+  </div>
+
+  <!-- CSV -->
+  <div class="card">
+    <div class="card-label"><span class="dot" id="csvDot"></span><span id="csvCardLabel">Jobcan CSV</span></div>
+    <div class="upload-box" id="uploadBox">
+      <input type="file" id="csvFile" accept=".csv" onchange="handleCSV(this)">
+      <div class="upload-icon">📄</div>
+      <div class="upload-label" id="uploadLabel">CSVをドロップ or クリックして選択</div>
+      <div class="upload-name" id="csvName">未選択</div>
+    </div>
+  </div>
+
+  <!-- シフト/メンバー -->
+  <div class="card">
+    <div class="card-label"><span class="dot" id="shiftDot"></span><span id="shiftCardLabel">稼働メンバー（LINE シフト表をそのままペースト）</span></div>
+    <div class="textarea-wrap">
+      <textarea id="shiftInput" rows="10" placeholder="（早番）※9:25着車&#10;&#10;田村さん&#10;橋口さん&#10;..."></textarea>
+      <div class="count-badge" id="shiftCount">0人</div>
+    </div>
+  </div>
+
+  <div id="status"></div>
+  <button class="run-btn daily" id="runBtn" onclick="generate()">文面を生成する</button>
+
+  <!-- 結果 -->
+  <div id="results">
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-label">TOTAL</div><div class="stat-num" id="nTotal">0<span class="stat-unit">人</span></div></div>
+      <div class="stat-card ok"><div class="stat-label">申請済</div><div class="stat-num" id="nOk">0<span class="stat-unit">人</span></div></div>
+      <div class="stat-card warn"><div class="stat-label">未申請</div><div class="stat-num" id="nMiss">0<span class="stat-unit">人</span></div></div>
+    </div>
+
+    <div class="sec-hd warn" id="missHd" style="margin-bottom:8px;"><span class="dot2"></span>未申請（ジョブカン未申請）</div>
+    <div class="chip-wrap" id="missChips"></div>
+
+    <div class="sec-hd ok" style="margin-bottom:8px;"><span class="dot2"></span>申請済み</div>
+    <div class="chip-wrap" id="okChips" style="margin-bottom:20px;"></div>
+
+    <div id="extraSection" style="display:none;margin-bottom:20px;">
+      <div class="sec-hd" style="color:var(--accent);margin-bottom:8px;"><span class="dot2" style="background:var(--accent);"></span>シフト外申請者（CSVにあるがリストにいない人）</div>
+      <div class="chip-wrap" id="extraChips"></div>
+    </div>
+
+    <div class="msg-box" id="msgBox">
+      <div class="msg-header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="msg-header-label">生成された文面</span>
+          <span class="msg-type-tag" id="msgTypeTag"></span>
+        </div>
+        <button class="copy-btn" id="copyBtn" onclick="copyMsg()">コピー</button>
+      </div>
+      <textarea id="msgOutput"></textarea>
+    </div>
+  </div>
+
+</div><!-- /main-content -->
+
+<script>
+// ─── 状態 ────────────────────────────────────────────────────
+let currentMode = null; // 'daily' | 'monthly'
+let csvSubmitted = [];
+
+// ─── モード選択 ───────────────────────────────────────────────
+function selectMode(mode) {
+  currentMode = mode;
+  csvSubmitted = [];
+  document.getElementById('csvFile').value = '';
+  document.getElementById('csvName').textContent = '未選択';
+  document.getElementById('csvName').className = 'upload-name';
+  const box = document.getElementById('uploadBox');
+  box.className = 'upload-box';
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('status').textContent = '';
+
+  // ボタンスタイル
+  document.getElementById('modeDaily').className   = 'mode-btn' + (mode === 'daily'   ? ' active-daily'   : '');
+  document.getElementById('modeMonthly').className = 'mode-btn' + (mode === 'monthly' ? ' active-monthly' : '');
+
+  // バナー
+  const banner = document.getElementById('modeBanner');
+  banner.className = 'mode-banner ' + mode;
+  banner.textContent = mode === 'daily'
+    ? '📋 稼働実績申請モード — 前日の稼働申請をチェックします'
+    : '💰 報酬申請モード — 当月の報酬申請をチェックします';
+
+  // CSVカードラベル
+  const dot = document.getElementById('csvDot');
+  dot.className = mode === 'monthly' ? 'dot amber' : 'dot';
+  document.getElementById('csvCardLabel').textContent = mode === 'daily'
+    ? 'Jobcan CSV（稼働実績申請エクスポート）'
+    : 'Jobcan CSV（報酬申請エクスポート）';
+
+  // シフトカードラベル
+  const sdot = document.getElementById('shiftDot');
+  sdot.className = mode === 'monthly' ? 'dot amber' : 'dot';
+  document.getElementById('shiftCardLabel').textContent = mode === 'daily'
+    ? '稼働メンバー（LINE シフト表をそのままペースト）'
+    : 'ドライバーリスト（当月稼働メンバーをペースト）';
+
+  // 実行ボタン
+  const btn = document.getElementById('runBtn');
+  btn.className = 'run-btn ' + mode;
+  btn.textContent = mode === 'daily'
+    ? '【稼働実績申請】文面を生成する'
+    : '【報酬申請】文面を生成する';
+
+  // コピーボタン
+  const copyBtn = document.getElementById('copyBtn');
+  copyBtn.className = 'copy-btn' + (mode === 'monthly' ? ' monthly' : '');
+
+  // メッセージタグ
+  const tag = document.getElementById('msgTypeTag');
+  tag.className = 'msg-type-tag ' + mode;
+  tag.textContent = mode === 'daily' ? '稼働実績申請' : '報酬申請';
+
+  // メッセージボックスボーダー
+  document.getElementById('msgBox').className = 'msg-box ' + mode;
+
+  // メインコンテンツ表示
+  document.getElementById('main-content').style.display = 'block';
+  setStep(1);
+}
+
+// ─── 昨日の日付 ──────────────────────────────────────────────
+function getYesterday() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return d.toISOString().split('T')[0];
+}
+
+// ─── CSV 読み込み ─────────────────────────────────────────────
+function handleCSV(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const nameEl = document.getElementById('csvName');
+  nameEl.textContent = file.name;
+  nameEl.className = 'upload-name' + (currentMode === 'monthly' ? ' monthly' : '');
+  const box = document.getElementById('uploadBox');
+  box.className = 'upload-box loaded-' + currentMode;
+
+  const reader = new FileReader();
+  reader.onload = e => {
+    const bytes = new Uint8Array(e.target.result);
+    let text;
+    try { text = new TextDecoder('shift-jis').decode(bytes); }
+    catch(err) { text = new TextDecoder('utf-8').decode(bytes); }
+    csvSubmitted = parseCSVNames(text, currentMode);
+    setStep(2);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function parseCSVRow(line) {
+  const result = [];
+  let cur = '', inQ = false;
+  for (const ch of line) {
+    if (ch === '"') { inQ = !inQ; }
+    else if (ch === ',' && !inQ) { result.push(cur.trim().replace(/^"|"$/g,'')); cur = ''; }
+    else { cur += ch; }
+  }
+  result.push(cur.trim().replace(/^"|"$/g,''));
+  return result;
+}
+
+function parseCSVNames(text, mode) {
+  const lines = text.split('\n');
+  const targetDate = getYesterday(); // 稼働実績申請のみ使用
+  const names = new Set();
+  for (let i = 1; i < lines.length; i++) {
+    const row = parseCSVRow(lines[i]);
+    if (!row[0] || !row[0].match(/^\d+$/)) continue; // 申請IDがない行スキップ
+    // 稼働実績申請: 前日のみ / 報酬申請: 全件
+    if (mode === 'daily') {
+      const dateRaw = (row[16] || '').substring(0, 10).replace(/\//g, '-');
+      if (dateRaw !== targetDate) continue;
+    }
+    const lastName  = (row[8]  || '').trim();
+    const firstName = (row[9]  || '').trim();
+    if (lastName) names.add(lastName + (firstName ? ' ' + firstName : ''));
+  }
+  return [...names];
+}
+
+// ─── シフト解析 ──────────────────────────────────────────────
+const SKIP_RE = /早番|遅番|外フォロー|センター|稼働|着車|※|安全第一|宜しく|ください|リーダー|指示等|稼働人数|^\d/;
+
+function parseShift(text) {
+  return text.split('\n')
+    .map(l => l.trim())
+    .filter(l => l && !SKIP_RE.test(l) && !/^[（(]/.test(l))
+    .map(l => l.replace(/（[^）]*）/g,'').replace(/\([^)]*\)/g,'').replace(/さん/g,'').replace(/[\u{1F6A8}\u{1F6A9}！❗\s　]/gu,'').trim())
+    .filter(n => n.length >= 1 && !/[。、！？。]/.test(n) && /[^\x00-\x7F]/.test(n));
+}
+
+document.getElementById('shiftInput').addEventListener('paste', () => {
+  setTimeout(() => {
+    const n = parseShift(document.getElementById('shiftInput').value).length;
+    updateShiftBadge(n);
+    if (n > 0) setStep(3);
+  }, 50);
+});
+document.getElementById('shiftInput').addEventListener('input', () => {
+  const n = parseShift(document.getElementById('shiftInput').value).length;
+  updateShiftBadge(n);
+});
+
+function updateShiftBadge(n) {
+  const badge = document.getElementById('shiftCount');
+  badge.textContent = n + '人';
+  badge.className = 'count-badge' + (n > 0 ? ' has-data-' + currentMode : '');
+}
+
+// ─── マッチング ──────────────────────────────────────────────
+function matchName(driver, submittedList) {
+  const d = driver.replace(/\s/g,'');
+  return submittedList.some(s => {
+    const sc = s.replace(/\s/g,'');
+    return sc.startsWith(d) || d === sc;
+  });
+}
+
+// ─── テンプレート ─────────────────────────────────────────────
+function buildMessage(mode, missing) {
+  const missLine = missing.length
+    ? missing.map(n => `•${n}さん`).join('\n')
+    : '（なし）';
+
+  if (mode === 'daily') {
+    return `前日ジョブカン申請実績のご報告です。\n\n【前日のジョブカン未申請者】\n${missLine}\n\n━━━━━━━━━━━━━━━\n\n【前日のジョブカン未申請者へ】\n\n前日に未申請の方は\n至急ジョブカン申請して下さい。\n\n※2回連続で未申請の場合には\n「原因および改善策のご提示」をお願いする\n場合がございます。予めご了承ください。\n\n━━━━━━━━━━━━━━━\n\n⚠️ 申請の無い稼働は\n報酬支払い対象外となる場合がございます。\n\nご自身の報酬は\nご自身でしっかりと守って下さい。\n\n不明点は管理責任者へ確認をお願い致します。`;
+  } else {
+    return `ジョブカン報酬申請の実績のご報告です。\n\n【報酬申請のジョブカン未申請者】\n${missLine}\n\n━━━━━━━━━━━━━━━\n\n【報酬申請の未申請者へ】\n\n前月分の報酬を未申請の方は\n至急ジョブカン申請して下さい。\n\n※当月の5日までに対応お願いいたします。\n\n━━━━━━━━━━━━━━━\n\n⚠️ 申請の無い稼働は\n報酬支払い対象外となる場合がございます。\n\nご自身の報酬は\nご自身でしっかりと守って下さい。\n\n不明点は管理責任者へ確認をお願い致します。\n\n━━━━━━━━━━━━━━━`;
+  }
+}
+
+// ─── 生成 ────────────────────────────────────────────────────
+function generate() {
+  const status = document.getElementById('status');
+  const shift  = parseShift(document.getElementById('shiftInput').value);
+
+  if (!currentMode) { status.textContent = '⚠ モードを選択してください'; status.className='error'; return; }
+  if (!csvSubmitted.length) { status.textContent = '⚠ CSVを読み込んでください'; status.className='error'; return; }
+  if (!shift.length) { status.textContent = '⚠ メンバーリストを貼り付けてください'; status.className='error'; return; }
+
+  status.textContent = '';
+
+  const missing = shift.filter(d => !matchName(d, csvSubmitted));
+  const ok      = shift.filter(d =>  matchName(d, csvSubmitted));
+  const extra   = csvSubmitted.filter(s => !shift.some(d => matchName(d, [s])));
+
+  document.getElementById('nTotal').innerHTML = shift.length + '<span class="stat-unit">人</span>';
+  document.getElementById('nOk').innerHTML    = ok.length    + '<span class="stat-unit">人</span>';
+  document.getElementById('nMiss').innerHTML  = missing.length + '<span class="stat-unit">人</span>';
+
+  document.getElementById('missChips').innerHTML =
+    missing.length ? missing.map(n => `<span class="chip missing">${n}</span>`).join('') : '<span style="color:var(--ok);font-size:13px;">全員申請済み ✓</span>';
+  document.getElementById('okChips').innerHTML =
+    ok.map(n => `<span class="chip ok">${n}</span>`).join('');
+
+  const extraEl  = document.getElementById('extraChips');
+  const extraSec = document.getElementById('extraSection');
+  if (extra.length) {
+    extraSec.style.display = 'block';
+    extraEl.innerHTML = extra.map(n => `<span class="chip" style="background:rgba(74,184,184,0.1);border:1px solid rgba(74,184,184,0.4);color:var(--accent);">${n}</span>`).join('');
+  } else {
+    extraSec.style.display = 'none';
+  }
+
+  document.getElementById('msgOutput').value = buildMessage(currentMode, missing);
+  document.getElementById('results').style.display = 'block';
+  setStep(4); // done
+  document.getElementById('results').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+// ─── コピー ──────────────────────────────────────────────────
+function copyMsg() {
+  const ta  = document.getElementById('msgOutput');
+  const btn = document.getElementById('copyBtn');
+  const done = () => {
+    btn.textContent = 'コピー済み ✓';
+    btn.classList.add('copied');
+    setTimeout(() => {
+      btn.textContent = 'コピー';
+      btn.classList.remove('copied');
+    }, 2000);
+  };
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(ta.value).then(done).catch(() => fallback());
+  } else {
+    fallback();
+  }
+  function fallback() {
+    ta.select();
+    document.execCommand('copy');
+    window.getSelection()?.removeAllRanges();
+    done();
+  }
+}
+
+// ─── Steps ──────────────────────────────────────────────────
+function setStep(n) {
+  const activeClass = 'active-' + (currentMode || 'daily');
+  for (let i = 1; i <= 3; i++) {
+    const el = document.getElementById('s' + i);
+    if (!el) continue;
+    el.className = 'step' + (i < n ? ' done' : i === n ? ' ' + activeClass : '');
+  }
+}
+</script>
+</body>
+</html>
