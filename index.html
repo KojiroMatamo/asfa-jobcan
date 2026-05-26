@@ -338,6 +338,23 @@ function parseCSVNames(text, mode) {
   return [...names];
 }
 
+// ─── 異体字正規化 ────────────────────────────────────────────
+// 両側を同じ文字に統一してマッチングブレを防ぐ
+// 追加が必要な文字ブレはここに追記する
+const VARIANT_MAP = {
+  '德': '徳', // 德永 ↔ 徳永
+  '髙': '高', // 髙橋 ↔ 高橋
+  '﨑': '崎', // 﨑 ↔ 崎
+  '濵': '浜', // 濵田 ↔ 浜田
+  '齊': '斉', // 齊藤 ↔ 斉藤
+  '齋': '斎', // 齋藤 ↔ 斎藤
+  '彌': '弥', // 彌生 ↔ 弥生
+};
+
+function normalize(str) {
+  return str.split('').map(c => VARIANT_MAP[c] || c).join('');
+}
+
 // ─── シフト解析 ──────────────────────────────────────────────
 const SKIP_RE = /早番|遅番|外フォロー|センター|稼働|着車|※|安全第一|宜しく|ください|リーダー|指示等|稼働人数|^\d/;
 
@@ -345,7 +362,13 @@ function parseShift(text) {
   return text.split('\n')
     .map(l => l.trim())
     .filter(l => l && !SKIP_RE.test(l) && !/^[（(]/.test(l))
-    .map(l => l.replace(/（[^）]*）/g,'').replace(/\([^)]*\)/g,'').replace(/さん/g,'').replace(/[\u{1F6A8}\u{1F6A9}！❗\s　]/gu,'').trim())
+    .map(l => l
+      .replace(/（([^）]*)）/g, '$1')  // （敬）→敬 に変換（識別子として利用）
+      .replace(/\(([^)]*)\)/g, '$1')   // (敬)→敬
+      .replace(/さん/g, '')
+      .replace(/[\u{1F6A8}\u{1F6A9}！❗\s　]/gu, '')
+      .trim()
+    )
     .filter(n => n.length >= 1 && !/[。、！？。]/.test(n) && /[^\x00-\x7F]/.test(n));
 }
 
@@ -369,9 +392,9 @@ function updateShiftBadge(n) {
 
 // ─── マッチング ──────────────────────────────────────────────
 function matchName(driver, submittedList) {
-  const d = driver.replace(/\s/g,'');
+  const d = normalize(driver.replace(/\s/g, ''));
   return submittedList.some(s => {
-    const sc = s.replace(/\s/g,'');
+    const sc = normalize(s.replace(/\s/g, ''));
     return sc.startsWith(d) || d === sc;
   });
 }
